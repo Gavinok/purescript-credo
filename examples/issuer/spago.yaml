@@ -1,0 +1,39 @@
+package:
+  name: issuer
+  dependencies:
+    - aff
+    - examples-web
+    - open-smolder
+    - bifunctors
+    - console
+    - credo
+    - effect
+    - either
+    - foldable-traversable
+    - foreign
+    - foreign-object
+    - integers
+    - js-promise
+    - js-promise-aff
+    - maybe
+    - newtype
+    - node-buffer
+    - node-fs
+    - node-process
+    - prelude
+    - strings
+    - tuples
+    - yoga-fastify
+    - yoga-json
+  run:
+    main: Issuer.Main
+  test:
+    main: Test.Issuer.Main
+    dependencies:
+      - credo-testkit
+      - examples-web
+      - strings
+      - datetime
+      - exceptions
+      - spec
+      - spec-node

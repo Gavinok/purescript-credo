@@ -8,8 +8,12 @@ package:
       githubRepo: purescript-credo
   dependencies:
     - aff
+    - arrays
+    - ordered-collections
+    - tuples
     - effect
     - foreign
+    - transformers
     - foreign-object
     - js-date
     - js-promise-aff
@@ -21,6 +25,10 @@ package:
     main: Test.Main
     dependencies:
       - credo-testkit
+      - exceptions
+      - partial
+      - arrays
+      - either
       - spec
       - spec-node
       - foldable-traversable

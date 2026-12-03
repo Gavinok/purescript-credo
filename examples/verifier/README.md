@@ -23,9 +23,13 @@ Environment (see `src/Verifier/Main.purs`): `PUBLIC_URL`, `HTTP_PORT` (3000), `D
 
 The `p_value` in `bc-person-adult.json` is a fixed date (19 years before 2026-12-02); update it as needed.
 
+Pages are rendered on the server in PureScript (`src/Verifier/View.purs`, shared layout in `examples/web`); there
+is no client-side JavaScript. The status page reloads every 2 s while waiting and lists the revealed attributes
+once verified. JSON: `POST /api/verifications`, `GET /api/verifications/:id`.
+
 ## Tests
 
-`mise run test-all` runs `test/Test/Verifier/Main.purs`: starts the app, drives the HTTP API, and answers with a
+`mise run test` runs `test/Test/Verifier/Main.purs`: starts the app, drives the HTTP API, and answers with a
 plain-Credo holder (`credo-testkit`) holding a legacy-Indy-id credential.
 
 ## BC Wallet manual acceptance (PoC success criterion)

@@ -1,7 +1,7 @@
 #+TITLE: purescript-credo
 #+TODO: TODO WIP BLOCKED | DONE
 Goal: PureScript bindings (=Credo.*=) for credo-ts 0.7.5 + PoC DIDComm AnonCreds verifier usable with BC Wallet.
-Status: library, testkit, PoC verifier app all built; =mise run test-all= green (8 lib + 1 e2e).
+Status: library, testkit, issuer + verifier apps built; =mise run test= green (19 lib + 2 e2e), compile-fail green.
 PoC verified with real BC Wallet (default V1Indy). Remaining: other protocols/paths, hardening.
 
 * Findings
@@ -10,13 +10,34 @@ PoC verified with real BC Wallet (default V1Indy). Remaining: other protocols/pa
 - Legacy Indy issuance: register with =did:indy:<ns>:<DID>= ids, offer with unqualified =DID:3:CL:seq:tag=;
   registry must return =didIndyNamespace= metadata. Encoded in =testkit/src/Credo/Testkit.ts=.
 - In-memory Askar store needs a KDF (=kdf:argon2i:int=), not =raw=.
-- Workspace =spago build= compiles every package's tests → test main modules must be unique (=Test.Verifier.Main=).
+- =output/= kept getting half-rewritten (=Yoga_JSON.readForeignFieldsCons is not a function=, constructors as strings).
+  Cause: purescript-iris 0.1.18 (editor LSP) rewrites =index.js= in =output/= with its own codegen (see
+  =output/*/metadata.json= ="iris"=). Fix (2026-12-03): build, test and run with iris too, so one compiler owns =output/=
+  and CLI errors match the editor's.
+- Analyzer (editor) reported =NoInstanceFound ReadForeign PredicateType= in =Verifier.Main= while =purs= compiled fine: it
+  seems to only see instances from directly imported modules. Moved decoding into =Verifier.Template.readTemplate=.
+- =spago.lock=: iris writes a newer format (=build_plan=) that spago 1.0.6 rejects ("cannot be decoded ... Unknown
+  field(s): build_plan") and regenerates; then iris regenerates it back. Only iris may touch the lock; npm:spago
+  removed from =mise.toml= (iris works without it).
+- FFI =.ts= files must not import runtime values from each other: spago puts each module's FFI in its own
+  output directory, so =../Agent.js= does not exist at runtime. Type-only imports are fine. Share via PureScript.
+- compile-fail runs each case as a throwaway workspace package under iris. iris skips git-ignored directories when
+  discovering packages, so =compile-fail-case/= must not be in =.gitignore= (the script deletes it on exit).
+- An external edit (editor applying purslint =UseDollar=) once rewrote =Issuer/App.purs= mid-run into code that
+  does not compile (=app= pulled inside the lambda). Watch for that when errors point at code that isn't on disk.
+- =iris build -p <example>= also compiles credo's test sources without their test deps (spurious =NotInScope=);
+  build the whole workspace (=mise run build=) instead.
+- Editor lint fixes have twice rewritten code into something that parses differently: =f $ a $ b= for
+  =f (a) b=, and =x <$> agent # g= (=<$>= is =infixl 4=, =#= is =infixl 1=). Re-check after accepting them.
+- Attaching a credential offer to an OOB invitation makes it too big for a QR code; agents now serve invitations
+  at =<endpoint>/invitations/<id>= (=Credo.Agent.shortInvitationUrl=), resolved by Credo with =Accept: application/json=.
+- Workspace builds compile every package's tests → test main modules must be unique (=Test.Verifier.Main=).
 - =pkill -f <pattern>= inside a tool shell kills the shell itself; don't.
 - Genesis: BCovrin =https://test.bcovrin.vonx.io/genesis=; CANdy =ICCS-ISAC/dtrust-reconu/main/CANdy/<env>/pool_transactions_genesis=.
 
 * DONE Tooling
-- [X] =mise.toml=: node 22, purescript 0.15.15, npm:spago 1.0.6 (github backend has no linux asset), npm:purs-tidy
-- [X] mise tasks: =ffi=, =build=, =test=, =test-all=, =format=, =format-check=, =verifier=
+- [X] =mise.toml=: node 22, iris 0.1.18 (build/test/run/format), npm:spago 1.0.6 (package set + lockfile; github backend has no linux asset)
+- [X] mise tasks: =ffi=, =build=, =test= (all packages), =compile-fail=, =format=, =format-check=, =issuer=, =verifier=
 - [X] FFI in strict TypeScript (=noUncheckedIndexedAccess=), compiled in place; generated .js git-ignored
 - [X] CI (=jdx/mise-action=): ffi → format-check → build → test → verifier e2e. Untested on GitHub.
 - [ ] check PureScript =foreign import= signatures against TS export types (today: TS↔Credo checked,
@@ -53,7 +74,7 @@ Checklist: =examples/verifier/README.md=.
 - [ ] Om layer (=credo-om=) — not needed for PoC; revisit after BC Wallet run
 
 * WIP Testing
-- [ ] 1 type tests + compile-fail (e.g. proofs on agent without anoncreds)
+- [X] 1 compile-fail (=mise run compile-fail=, in CI)
 - [X] 2 FFI unit: every Credo enum value decodes; golden proof-request JSON
 - [X] 3 PS verifier ↔ plain-Credo holder: connectionless V1Indy/V2Indy/V2AnonCreds, connection, decline
 - [ ] 3b negatives: predicate unsatisfied, restriction mismatch, revoked
@@ -62,3 +83,132 @@ Checklist: =examples/verifier/README.md=.
 - [ ] 6 ACA-Py interop
 - [X] 7 PoC app e2e over HTTP (=examples/verifier/test=)
 - [ ] 8 BC Wallet manual checklist (see BLOCKED above)
+
+* TODO Review feedback (PureScript/Haskell perspective)
+Source: 2026-12-03 review of the first commit. Ordered by value. Related older items: FFI signature check (Tooling), Om layer (PoC app), compile-fail tests (Testing 1).
+
+** DONE Make illegal states unrepresentable
+- [X] =Outcome = Pending ProofState | Verified Presentation | Rejected (Maybe String) | Declined | Abandoned (Maybe String)=,
+      derived in one place (=outcomeOf=, pure, unit-tested); =getOutcome= / =waitForOutcome= replace =waitForFinal=.
+- [X] stop exposing raw =isVerified= in the verifier app JSON; serve the =Outcome= instead (UI keys off one field).
+- [X] =getPresentation= no longer exported: revealed data is only reachable through =Verified=.
+
+** DONE Phantom =Agent= row: make it earn its keep or drop it
+- [X] option A: =makeVerifierAgent= (=proofs :: Proofs=) and =makeIssuerAgent= (=credentials :: Credentials=); proof and
+      credential functions demand their label. Documented in the =Credo.Agent= header.
+- [X] compile-fail tests (=compile-fail/=, =mise run compile-fail=): proofs on issuer, credentials on verifier, unknown option.
+
+** WIP Consistent typing of stringly values
+- [X] =AutoAcceptProof=: kept as abstract newtype + constants (constructor not exported). Decision: =makeAgent= passes its
+      =Union= record straight to JS, so values must already be JS-representable; a sum type would need a per-field encoder.
+- [X] =PredicateType = AtLeast | MoreThan | AtMost | LessThan= with Read/WriteForeign (Indy operators).
+- [X] =Verifier.Template=: =p_type= decoded into =PredicateType=; =toProofRequest= is now pure.
+- [X] =Restriction=: typed constructors cover the common keys; keep =restrictionFromObject= but mark as escape hatch; add =revRegId=, =attrMarker=.
+- [ ] revisit =Url= / =Did= newtypes: smart constructors or at least validated decode where cheap.
+
+** DONE Enum modules and instances
+- [X] =Credo.DidComm.DidExchangeState= / =Credo.DidComm.ProofState= (old =Credo.DidComm.State= removed); =Did= prefixes dropped.
+- [X] =Ord= derived; =knownProofStates= / =knownDidExchangeStates= lists instead of =Enum=/=Bounded= (the =Unknown*= fallback rules those out).
+- [X] round-trip test over every known proof state (exhaustive, so no quickcheck needed for a finite enum).
+- [X] =isFinal (UnknownProofState _) = false= by design (never end a wait early on a state we cannot read); documented + tested.
+- [ ] =waitForOutcome= still hangs on a permanently unknown state until timeouts land (see Typed errors).
+
+** TODO Single source of truth for the PS↔TS boundary
+- [ ] today PS record types and TS interfaces (=ProofExchange=, =Connection=, =Presentation=, =Invitation=) are synced by hand.
+- [ ] evaluate: generate PS types from the TS interfaces (ts-morph/ts-json-schema → PS codegen) vs generate TS from PS (purescript-bridge style) vs a golden-JSON decode test per FFI export.
+- [ ] minimum viable: one test per =*Impl= export that feeds a TS-produced fixture value through the PS decoder.
+- [ ] fold into the existing Tooling item "check =foreign import= signatures against TS export types".
+
+** TODO Typed errors
+- [ ] replace "throw on decode failure / Aff exception" with a typed error: =Credo.Error= variant (=Decode=, =Credo= with name+message, =Timeout=, =NotFound=).
+- [ ] FFI wrappers (=attempt= + classify Credo error class names, e.g. =RecordNotFoundError=) so =getById= returns =Either NotFound= instead of throwing.
+- [ ] then build =credo-om= on top (=Om ctx (credoError :: Error | err)=, =credoLayer=) — unblocks the Om item.
+- [ ] =waitForFinal= / =waitForConnection= take a timeout and fail with =Timeout= instead of hanging until the spec timeout.
+
+** TODO Events beyond callbacks
+- [ ] consider a stream/event view (=Event= from =purescript-event= or yoga-om-strom) on top of =onStateChanged=, keeping the callback API as the base.
+- [ ] unit-test =awaitEvent= (state already final at call time, change during subscribe, cancellation unsubscribes) with a fake emitter.
+
+** TODO Tests: depth and flakiness
+- [X] compile-fail harness (=scripts/compile-fail.sh=): expected error code + required mention per case.
+- [ ] property tests for codecs (see Enum modules) and =encodeProofRequest= (golden + roundtrip through a TS decoder).
+- [ ] negatives: predicate unsatisfied, restriction mismatch, revoked (already listed under Testing 3b).
+- [ ] avoid fixed ports: bind port 0 / pick free ports in testkit and verifier e2e; return the chosen ports.
+- [ ] run the library and verifier test suites in parallel in CI once ports are dynamic.
+
+** TODO Build ergonomics
+- [ ] make =iris build= not fail silently when =.js= is missing: =mise run build= as the documented entry point, plus a clear error (script check in a spago =run= hook or README note at the top).
+- [ ] consider committing nothing generated but adding =mise run doctor= (checks tsc output exists + versions).
+- [ ] keep a single command for new contributors: =mise run setup= (=mise install=, =npm ci=, =ffi=, =build=).
+
+** TODO Naming and scope honesty
+- [X] README states the scope up front (issuer + verifier) and lists what is not bound.
+- [ ] decide on module layout for future growth (=Credo.Verifier.*= vs =Credo.DidComm.*=) before adding issuer/holder so the =Credo.*= name stays accurate.
+
+* WIP Issuance demo (=examples/issuer=)
+Target: BC Wallet over BCovrin Test (open DID self-registration). Tests use in-memory registry + testkit holder.
+- [X] library: =makeIssuerAgent=, =Credo.DidComm.Credentials= (offer, =Outcome = Pending | Issued | Declined | Abandoned=),
+      =Credo.DidComm.CredentialState=, =Credo.AnonCreds.Issuer= (importIndyDid, createdDids, idempotent ensureSchema /
+      ensureCredentialDefinition), =Credo.IndyVdr.registerBcovrinDid=
+- [X] legacy unqualified cred def id sent for =indy= formats (BC Wallet), qualified for =anoncreds=
+- [X] app: form from schema, OOB invitation QR, offer on connect (10 min timeout), status polling, 400 on bad attributes
+- [X] e2e test (=examples/issuer/test=): holder ends up with credential + attributes
+- [X] live smoke run on BCovrin Test: DID registered, schema + cred def written (~7 s), invitations created
+- [ ] BC Wallet manual run: issue (v1-indy), decline, then verify with the verifier example
+- [ ] v2-indy / v2-anoncreds offers accepted by BC Wallet?
+- [ ] revocable credential definitions (needs tails server)
+- [ ] testkit holder ↔ issuer app ↔ verifier app in one e2e (issue then verify)
+
+* WIP FP review (fp-core, 2026-12-03)
+** DONE 1 Issuer app shared mutable state
+- [X] removed =Ref (Map OutOfBandId Stage)= and the =launchAff_= fiber: the invitation carries the offer
+      (=Credentials.createOfferInvitation=), so an issuance *is* a Credo credential exchange looked up by id
+** DONE 2 Not-found was an exception
+- [X] =findById :: … -> Aff (Maybe a)= for proofs, credentials, connections; =getOutcome= returns =Maybe=;
+      verifier no longer maps every exception to 404 via =attempt=
+** DONE 3 Registration failures threw
+- [X] =ensureSchema= / =ensureCredentialDefinition= return =Either RegistrationError= (=RegistrationFailed= /
+      =RegistrationIncomplete=); the issuer app turns =Left= into a startup failure (edge)
+** DONE 4 Catch-all on closed set
+- [X] =Proofs.outcomeOf=, =Credentials.outcomeOf= list every state
+** DONE 5 =isFinal= via =\=\==
+- [X] exhaustive =case= in =ProofState= and =CredentialState=
+** DONE 6 =Restriction= silently dropped conflicting values
+- [X] =Restriction= keeps pairs (=<>= is plain append, lawful); =validateProofRequest= parses into opaque
+      =ValidProofRequest=, collecting every conflict; only validated requests can be encoded or sent
+- [X] tests: conflicts reported per referent/key, equal values are not conflicts, associativity
+** TODO 7 =inMemory :: Boolean= next to =storeKey=
+- [ ] =Credo.Agent= options and both app configs: =store :: InMemory | Persistent { id, key }=
+** TODO 8 =Url= newtype unused for inputs
+- [ ] =Connections.createInvitation=, =Proofs.createConnectionlessRequest=, =Credentials.createOfferInvitation=
+      take =domain :: String=; app configs have =publicUrl :: String=. Take =Url=, parse once in =Main=.
+** TODO 9 Seeds are raw =String=
+- [ ] =Seed= newtype with smart constructor (exactly 32 bytes), constructor not exported; =randomSeed :: Effect Seed=
+** TODO 10 BCovrin DID found by substring
+- [ ] =Issuer.App.issuerDid= uses =contains "did:indy:bcovrin:test:"=; parse DIDs into ={ namespace, nym }= and compare
+      against =namespace BCovrinTest=
+** TODO 11 Boolean parameters
+- [ ] =Testkit.respondToRequests :: Boolean= → =Present | Decline=
+- [ ] =ProofRequest.attrMarker :: String -> Boolean= → =Has | Lacks=
+** WIP 12 Small composable functions
+- [X] issuer: pure =parseIssuance :: Schema -> Maybe Foreign -> Either String (Object String)= split from the handler
+- [ ] verifier =App.start= / issuer =App.start=: split agent setup from route wiring
+** TODO 13 Collect env validation errors
+- [ ] both =Main.purs= stop at the first bad variable; collect with =V= / validation
+** TODO 14 Duplicate protocol types
+- [ ] =ProofProtocol= and =CredentialProtocol= are identical; one =Credo.DidComm.Protocol=
+** TODO Follow-ups found while fixing
+- [ ] =waitForState= / =waitForOutcome= wait forever for an id that never appears; add a timeout or fail when
+      =findById= is =Nothing= at subscription time
+- [ ] guard against runtime cross-imports between FFI =.ts= files (lint rule or a check in =mise run ffi=)
+- [ ] verifier =createConnectionlessRequest= could also use =shortInvitationUrl= (QR today is ~1 KB)
+
+* DONE Server-rendered example pages (2026-12-03)
+- [X] =examples/web=: =Web.Page= (layout, escaping via open-smolder, =sendPage=, 303 =redirect=), =Web.Qr= (=QrDataUrl=),
+      =Web.Http= (test client); removed the duplicated =Qr= modules and both inline-JS pages
+- [X] views are pure (=Issuer.View=, =Verifier.View=), one =case= on =Outcome= drives text + tone + refresh
+- [X] HTML flow: form POST -> 303 -> status page with =<meta refresh>= while pending; JSON API moved to =/api/...=
+- [X] exchanges remember their invitation in Credo record metadata (=ProofExchange.invitationUrl=,
+      =CredentialExchange.outOfBandId=), so pages re-render the QR without app state
+- [X] e2e tests cover the HTML flow (form, 400 on bad input, 303, refresh while pending, final page, 404)
+- [ ] the status line for neutral tone renders =class=""=; omit the attribute

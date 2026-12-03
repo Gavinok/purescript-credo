@@ -5,12 +5,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: jdx/mise-action@v2 # node, purescript, spago, purs-tidy pinned in mise.toml
+      - uses: jdx/mise-action@v2 # node and iris pinned in mise.toml
       - run: npm ci
-      # Type-check the TypeScript FFI against the pinned @credo-ts/* typings and emit the .js spago needs.
+      # Type-check the TypeScript FFI against the pinned @credo-ts/* typings and emit the .js iris loads.
       # Upstream API/type changes fail here, before any PureScript is compiled.
       - run: mise run ffi
       - run: mise run format-check
-      - run: spago build
-      - run: spago test
-      - run: spago test -p verifier
+      - run: mise run build
+      - run: mise run test # every workspace package
+      - run: mise run compile-fail

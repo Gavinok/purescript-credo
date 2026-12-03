@@ -5,8 +5,8 @@
   "license": "MIT",
   "scripts": {
     "ffi": "tsc -p tsconfig.json",
-    "build": "tsc -p tsconfig.json && spago build",
-    "test": "tsc -p tsconfig.json && spago test"
+    "build": "tsc -p tsconfig.json && iris build",
+    "test": "tsc -p tsconfig.json && iris test"
   },
   "dependencies": {
     "@credo-ts/anoncreds": "0.7.5",
@@ -22,6 +22,7 @@
     "@hyperledger/indy-vdr-nodejs": "^0.3.0",
     "@openwallet-foundation/askar-nodejs": "^0.6.0",
     "fastify": "^5.12.8",
+    "purslint": "^0.1.0",
     "qrcode": "^1.5.4",
     "reflect-metadata": "0.2.2"
   },

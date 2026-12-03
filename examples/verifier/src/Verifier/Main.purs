@@ -26,8 +26,7 @@ import Node.Encoding (Encoding(..))
 import Node.FS.Aff (readTextFile)
 import Node.Process (lookupEnv)
 import Verifier.App (start)
-import Verifier.Template (defaultTemplate, toProofRequest)
-import Yoga.JSON (readJSON)
+import Verifier.Template (defaultTemplate, readTemplate, validRequest)
 
 main :: Effect Unit
 main = launchAff_ do
@@ -48,14 +47,19 @@ main = launchAff_ do
     "v1-indy" -> pure V1Indy
     "v2-indy" -> pure V2Indy
     "v2-anoncreds" -> pure V2AnonCreds
-    p -> throw ("unknown PROTOCOL " <> p)
-  known <- liftEffect $ traverse (\n -> maybe (throw ("unknown ledger " <> n)) pure (knownLedgerFromString n))
-    (map trim (split (Pattern ",") (fromMaybe "bcovrin:test,candy:dev,candy:test,candy:prod" env.ledgers)))
+    p -> throw $ "unknown PROTOCOL " <> p
+  known <- liftEffect
+    $ traverse (\n -> maybe (throw ("unknown ledger " <> n)) pure (knownLedgerFromString n))
+    $ map trim
+    $ (env.ledgers # fromMaybe "bcovrin:test,candy:dev,candy:test,candy:prod")
+    # split (Pattern ",")
   ledgers <- liftAff $ traverse fetchLedger known
   template <- case env.template of
     Nothing -> pure defaultTemplate
-    Just path -> readTextFile UTF8 path >>= readJSON >>> either (liftEffect <<< throw <<< show) pure
-  request <- liftEffect $ either throw pure (toProofRequest template)
+    Just path -> readTextFile UTF8 path
+      >>= readTemplate
+      >>> either (liftEffect <<< throw <<< (append ("PROOF_REQUEST " <> path <> ": "))) pure
+  request <- liftEffect $ either (throw <<< append "proof request: ") pure (validRequest template)
   void $ start
     { httpPort
     , didcommPort

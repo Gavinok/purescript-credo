@@ -4,7 +4,7 @@ import {
   type DidCommConnectionStateChangedEvent,
   type DidCommDidExchangeState,
 } from "@credo-ts/didcomm";
-import type { VerifierAgent } from "../Agent.js";
+import type { AnyAgent } from "../Agent.js";
 
 /** Decoded by `Credo.DidComm.Connections.Connection`. */
 export interface Connection {
@@ -26,21 +26,21 @@ const snapshot = (c: DidCommConnectionRecord): Connection => ({
 });
 
 export const createInvitationImpl = async (
-  agent: VerifierAgent,
+  agent: AnyAgent,
   { label, domain }: { label: string; domain: string },
 ): Promise<{ outOfBandId: string; invitationUrl: string }> => {
   const oob = await agent.didcomm.oob.createInvitation({ label, handshake: true });
   return { outOfBandId: oob.id, invitationUrl: oob.outOfBandInvitation.toUrl({ domain }) };
 };
 
-export const getByIdImpl = (agent: VerifierAgent, id: string): Promise<Connection> =>
-  agent.didcomm.connections.getById(id).then(snapshot);
+export const findByIdImpl = (agent: AnyAgent, id: string): Promise<Connection | null> =>
+  agent.didcomm.connections.findById(id).then((c) => (c ? snapshot(c) : null));
 
-export const findAllByOutOfBandIdImpl = (agent: VerifierAgent, id: string): Promise<Connection[]> =>
+export const findAllByOutOfBandIdImpl = (agent: AnyAgent, id: string): Promise<Connection[]> =>
   agent.didcomm.connections.findAllByOutOfBandId(id).then((cs) => cs.map(snapshot));
 
 export const onStateChangedImpl = (
-  agent: VerifierAgent,
+  agent: AnyAgent,
   cb: (e: { connection: Connection; previousState: DidCommDidExchangeState | null }) => () => void,
 ): (() => void) => {
   const h = (e: DidCommConnectionStateChangedEvent) =>

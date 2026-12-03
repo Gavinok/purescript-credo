@@ -1,11 +1,11 @@
-module Credo.DidComm.State
+module Credo.DidComm.ProofState
   ( ProofState(..)
-  , DidExchangeState(..)
   , proofStateToString
   , proofStateFromString
-  , didExchangeStateFromString
+  , knownProofStates
   , isFinal
-  ) where
+  )
+  where
 
 import Prelude
 
@@ -26,6 +26,7 @@ data ProofState
   | UnknownProofState String
 
 derive instance Eq ProofState
+derive instance Ord ProofState
 derive instance Generic ProofState _
 instance Show ProofState where
   show = genericShow
@@ -62,39 +63,31 @@ instance ReadForeign ProofState where
 instance WriteForeign ProofState where
   writeImpl = writeImpl <<< proofStateToString
 
+-- | Every state Credo defines. Used by tests to check codecs against the Credo enum.
+knownProofStates :: Array ProofState
+knownProofStates =
+  [ ProposalSent
+  , ProposalReceived
+  , RequestSent
+  , RequestReceived
+  , PresentationSent
+  , PresentationReceived
+  , Declined
+  , Abandoned
+  , Done
+  ]
+
 -- | No further transitions expected (from the verifier's point of view).
+-- | `UnknownProofState` is deliberately *not* final: a state we cannot interpret must not end a wait early.
 isFinal :: ProofState -> Boolean
-isFinal s = s == Done || s == Declined || s == Abandoned
-
-data DidExchangeState
-  = Start
-  | InvitationSent
-  | InvitationReceived
-  | DidRequestSent
-  | DidRequestReceived
-  | ResponseSent
-  | ResponseReceived
-  | DidExchangeAbandoned
-  | Completed
-  | UnknownDidExchangeState String
-
-derive instance Eq DidExchangeState
-derive instance Generic DidExchangeState _
-instance Show DidExchangeState where
-  show = genericShow
-
-didExchangeStateFromString :: String -> DidExchangeState
-didExchangeStateFromString = case _ of
-  "start" -> Start
-  "invitation-sent" -> InvitationSent
-  "invitation-received" -> InvitationReceived
-  "request-sent" -> DidRequestSent
-  "request-received" -> DidRequestReceived
-  "response-sent" -> ResponseSent
-  "response-received" -> ResponseReceived
-  "abandoned" -> DidExchangeAbandoned
-  "completed" -> Completed
-  s -> UnknownDidExchangeState s
-
-instance ReadForeign DidExchangeState where
-  readImpl = map didExchangeStateFromString <<< readImpl
+isFinal = case _ of
+  Done -> true
+  Declined -> true
+  Abandoned -> true
+  ProposalSent -> false
+  ProposalReceived -> false
+  RequestSent -> false
+  RequestReceived -> false
+  PresentationSent -> false
+  PresentationReceived -> false
+  UnknownProofState _ -> false

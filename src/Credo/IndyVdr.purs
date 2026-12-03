@@ -5,11 +5,15 @@ module Credo.IndyVdr
   , namespace
   , genesisUrl
   , fetchLedger
-  ) where
+  , qualifiedDid
+  , registerBcovrinDid
+  )
+  where
 
 import Prelude
 
 import Credo.Agent (IndyNetwork)
+import Credo.Types (Did(..))
 import Data.Maybe (Maybe(..))
 import Effect.Aff (Aff)
 import Effect.Uncurried (EffectFn1, runEffectFn1)
@@ -43,13 +47,26 @@ genesisUrl = case _ of
   CandyTest -> candy "test"
   CandyProd -> candy "prod"
   where
-  candy env = "https://raw.githubusercontent.com/ICCS-ISAC/dtrust-reconu/main/CANdy/" <> env <>
-    "/pool_transactions_genesis"
+  candy env = "https://raw.githubusercontent.com/ICCS-ISAC/dtrust-reconu/main/CANdy/"
+    <> env
+    <> "/pool_transactions_genesis"
 
 foreign import fetchTextImpl :: EffectFn1 String (Promise String)
 
--- | Download the genesis transactions and build the network config for `makeAgent`'s `ledgers`.
+-- | Download the genesis transactions and build the network config for the `ledgers` option of `Credo.Agent`.
 fetchLedger :: KnownLedger -> Aff IndyNetwork
 fetchLedger l = do
-  genesisTransactions <- toAffE (runEffectFn1 fetchTextImpl (genesisUrl l))
+  genesisTransactions <- toAffE $ runEffectFn1 fetchTextImpl (genesisUrl l)
   pure { indyNamespace: namespace l, genesisTransactions, isProduction: l == CandyProd }
+
+-- | `did:indy:<namespace>:<nym>` for an unqualified Indy DID.
+qualifiedDid :: KnownLedger -> String -> Did
+qualifiedDid l nym = Did ("did:indy:" <> namespace l <> ":" <> nym)
+
+foreign import registerBcovrinDidImpl ::
+  EffectFn1 { seed :: String, alias :: String } (Promise String)
+
+-- | Register an endorser DID for `seed` on BCovrin Test (open self-service endpoint) and return its
+-- | qualified `did:indy:bcovrin:test:...` form. Registering the same seed again returns the same DID.
+registerBcovrinDid :: { seed :: String, alias :: String } -> Aff Did
+registerBcovrinDid o = qualifiedDid BCovrinTest <$> toAffE (runEffectFn1 registerBcovrinDidImpl o)

@@ -2,6 +2,8 @@ package:
   name: verifier
   dependencies:
     - aff
+    - examples-web
+    - open-smolder
     - credo
     - effect
     - foreign-object
@@ -20,12 +22,15 @@ package:
     - prelude
     - yoga-fastify
     - yoga-json
+    - bifunctors
   run:
     main: Verifier.Main
   test:
     main: Test.Verifier.Main
     dependencies:
       - credo-testkit
+      - examples-web
+      - strings
       - datetime
       - exceptions
       - foreign

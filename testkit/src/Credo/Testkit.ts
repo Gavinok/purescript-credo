@@ -36,8 +36,8 @@ import {
   DidCommProofV2Protocol,
 } from "@credo-ts/didcomm";
 import { DidCommHttpInboundTransport, agentDependencies } from "@credo-ts/node";
-import { anoncreds } from "@hyperledger/anoncreds-nodejs";
-import { askar } from "@openwallet-foundation/askar-nodejs";
+import { NativeAnoncreds } from "@hyperledger/anoncreds-nodejs";
+import { NativeAskar } from "@openwallet-foundation/askar-nodejs";
 
 const NAMESPACE = "bcovrin:test";
 const unqualify = (did: string): string => did.split(":").at(-1) ?? did;
@@ -122,10 +122,10 @@ const peerModules = (name: string, port: number, registry: AnonCredsRegistry, au
   const indyProof = new LegacyIndyDidCommProofFormatService();
   return {
     askar: new AskarModule({
-      askar,
+      askar: NativeAskar,
       store: { id: name, key: name, keyDerivationMethod: "kdf:argon2i:int", database: { type: "sqlite", config: { inMemory: true } } },
     }),
-    anoncreds: new AnonCredsModule({ anoncreds, registries: [registry], autoCreateLinkSecret: true }),
+    anoncreds: new AnonCredsModule({ anoncreds: NativeAnoncreds, registries: [registry], autoCreateLinkSecret: true }),
     didcomm: new DidCommModule({
       endpoints: [`http://localhost:${port}`],
       transports: { inbound: [new DidCommHttpInboundTransport({ port })], outbound: [new DidCommHttpOutboundTransport()] },
@@ -242,5 +242,17 @@ export const receiveInvitationUrlImpl = (holder: Peer, url: string): Promise<voi
 
 export const shutdownImpl = (a: Peer): Promise<void> => a.shutdown();
 
+/** A holder with no credentials yet; accepts every credential offer automatically. */
+export const makeHolderImpl = ({ registry, port }: { registry: AnonCredsRegistry; port: number }): Promise<Peer> =>
+  makePeer(`holder-${port}`, port, registry, DidCommAutoAcceptProof.Never);
+
+/** Credentials stored by a holder, with attribute values as strings. */
+export const credentialsImpl = async (holder: Peer): Promise<{ credentialDefinitionId: string; attributes: Record<string, string> }[]> =>
+  (await holder.modules.anoncreds.getCredentials({})).map((c) => ({
+    credentialDefinitionId: c.credentialDefinitionId,
+    attributes: Object.fromEntries(Object.entries(c.attributes).map(([k, v]) => [k, String(v)])),
+  }));
+
 export const proofStateValues: string[] = Object.values(DidCommProofState);
 export const didExchangeStateValues: string[] = Object.values(DidCommDidExchangeState);
+export const credentialStateValues: string[] = Object.values(DidCommCredentialState);

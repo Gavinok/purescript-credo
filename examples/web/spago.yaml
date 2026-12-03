@@ -1,0 +1,15 @@
+package:
+  name: examples-web
+  dependencies:
+    - aff
+    - credo
+    - effect
+    - foreign
+    - foreign-object
+    - js-promise
+    - js-promise-aff
+    - newtype
+    - open-smolder
+    - prelude
+    - yoga-fastify
+    - yoga-json

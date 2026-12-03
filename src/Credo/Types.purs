@@ -7,6 +7,7 @@ import Yoga.JSON (class ReadForeign, class WriteForeign)
 
 newtype ConnectionId = ConnectionId String
 newtype ProofExchangeId = ProofExchangeId String
+newtype CredentialExchangeId = CredentialExchangeId String
 newtype OutOfBandId = OutOfBandId String
 newtype Url = Url String
 newtype Did = Did String
@@ -26,6 +27,13 @@ derive newtype instance Ord ProofExchangeId
 derive newtype instance Show ProofExchangeId
 derive newtype instance ReadForeign ProofExchangeId
 derive newtype instance WriteForeign ProofExchangeId
+
+derive instance Newtype CredentialExchangeId _
+derive newtype instance Eq CredentialExchangeId
+derive newtype instance Ord CredentialExchangeId
+derive newtype instance Show CredentialExchangeId
+derive newtype instance ReadForeign CredentialExchangeId
+derive newtype instance WriteForeign CredentialExchangeId
 
 derive instance Newtype OutOfBandId _
 derive newtype instance Eq OutOfBandId

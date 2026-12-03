@@ -16,7 +16,11 @@ export interface ProofExchange {
   connectionId: string | undefined;
   isVerified: boolean | undefined;
   errorMessage: string | undefined;
+  invitationUrl: string | undefined;
 }
+
+/** Record metadata where connectionless requests keep their invitation URL, so apps need no state of their own. */
+const INVITATION = "purescript-credo/invitation";
 
 /** Mirrors `encodeProtocol` in `Credo.DidComm.Proofs`. */
 export type Protocol = { protocolVersion: "v1"; format: "indy" } | { protocolVersion: "v2"; format: "indy" | "anoncreds" };
@@ -29,6 +33,7 @@ const snapshot = (p: DidCommProofExchangeRecord): ProofExchange => ({
   connectionId: p.connectionId,
   isVerified: p.isVerified,
   errorMessage: p.errorMessage,
+  invitationUrl: (p.metadata.get(INVITATION) as { url?: string } | null)?.url,
 });
 
 const requestOptions = (protocol: Protocol, request: AnonCredsRequestProofFormat) =>
@@ -52,11 +57,13 @@ export const createConnectionlessRequestImpl = async (
 ): Promise<{ proofExchange: ProofExchange; invitationUrl: string }> => {
   const { message, proofRecord } = await agent.didcomm.proofs.createRequest(requestOptions(protocol, request));
   const { invitationUrl } = await agent.didcomm.oob.createLegacyConnectionlessInvitation({ recordId: proofRecord.id, message, domain });
+  proofRecord.metadata.set(INVITATION, { url: invitationUrl });
+  await agent.didcomm.proofs.update(proofRecord);
   return { proofExchange: snapshot(proofRecord), invitationUrl };
 };
 
-export const getByIdImpl = (agent: VerifierAgent, id: string): Promise<ProofExchange> =>
-  agent.didcomm.proofs.getById(id).then(snapshot);
+export const findByIdImpl = (agent: VerifierAgent, id: string): Promise<ProofExchange | null> =>
+  agent.didcomm.proofs.findById(id).then((p) => (p ? snapshot(p) : null));
 
 export const deleteByIdImpl = (agent: VerifierAgent, id: string): Promise<void> => agent.didcomm.proofs.deleteById(id);
 

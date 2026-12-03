@@ -14,7 +14,8 @@ import Yoga.JSON (class ReadForeign, read)
 
 -- | Decode a value produced by our own FFI. Failure means the bindings are out of sync with Credo.
 decodeOrThrow :: forall a. ReadForeign a => String -> Foreign -> Effect a
-decodeOrThrow what = read >>> either (\e -> throw ("credo: cannot decode " <> what <> ": " <> show e)) pure
+decodeOrThrow what =
+  read >>> either (\e -> throw ("credo: cannot decode " <> what <> ": " <> show e)) pure
 
 decodeAff :: forall a. ReadForeign a => String -> Foreign -> Aff a
 decodeAff what = liftEffect <<< decodeOrThrow what
@@ -24,15 +25,15 @@ decodeAff what = liftEffect <<< decodeOrThrow what
 awaitEvent :: forall a. Aff (Maybe a) -> ((a -> Effect Unit) -> Effect (Effect Unit)) -> Aff a
 awaitEvent current subscribe = makeAff \k -> do
   done <- Ref.new false
-  unsubRef <- Ref.new (pure unit)
+  unsubRef <- Ref.new $ pure unit
   let
     finish r = do
       already <- Ref.modify' (\d -> { state: true, value: d }) done
       unless already do
-        join (Ref.read unsubRef)
+        join $ Ref.read unsubRef
         k r
-  unsub <- subscribe (finish <<< Right)
+  unsub <- subscribe $ finish <<< Right
   Ref.write unsub unsubRef
   whenM (Ref.read done) unsub
-  runAff_ (either (finish <<< Left) (maybe (pure unit) (finish <<< Right))) current
-  pure (effectCanceler unsub)
+  runAff_ (either (finish <<< Left) $ maybe (pure unit) (finish <<< Right)) current
+  pure $ effectCanceler unsub

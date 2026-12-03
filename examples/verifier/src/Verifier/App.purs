@@ -1,28 +1,38 @@
--- | Proof-of-concept AnonCreds verifier: HTTP UI/API (Fastify) in front of a Credo agent.
+-- | Proof-of-concept AnonCreds verifier: server-rendered pages (see `Verifier.View`) and a JSON API, in front of a
+-- | Credo verifier agent. The app keeps no state of its own: a verification is a Credo proof exchange.
 -- |
--- | - `GET /`                   single page: create a request, show QR, poll result
--- | - `POST /verifications`     new connectionless proof request -> `{ id, invitationUrl, qr }`
--- | - `GET /verifications/:id`  `{ state, isVerified, errorMessage, presentation }`
+-- | Pages:
+-- | - `GET /`                       start page
+-- | - `POST /verifications`         form submit -> new connectionless request -> `303` to its page
+-- | - `GET /verifications/:id`      QR code + status, reloading while pending; revealed data once verified
+-- |
+-- | JSON API (used by tests):
+-- | - `POST /api/verifications`     -> `{ id, invitationUrl }`
+-- | - `GET /api/verifications/:id`  `{ outcome: pending | verified | rejected | declined | abandoned, ... }`
 module Verifier.App (Config, Running, start, stop) where
 
 import Prelude
 
-import Credo.Agent (AnonCredsRegistry, IndyNetwork, VerifierAgent, initialize, makeAgent, shutdown)
-import Credo.AnonCreds.ProofRequest (ProofRequest)
-import Credo.DidComm.Proofs (ProofProtocol)
+import Credo.Agent
+  (AnonCredsRegistry, IndyNetwork, VerifierAgent, initialize, makeVerifierAgent, shutdown)
+import Credo.AnonCreds.ProofRequest (ValidProofRequest, proofRequestName)
+import Credo.DidComm.ProofState (proofStateToString)
+import Credo.DidComm.Proofs (Outcome(..), ProofProtocol)
 import Credo.DidComm.Proofs as Proofs
-import Credo.DidComm.State (proofStateToString)
-import Credo.Types (ProofExchangeId(..), Url(..))
-import Data.Either (Either(..))
-import Data.Maybe (Maybe(..))
+import Credo.Types (ProofExchangeId(..))
+import Data.Maybe (Maybe(..), maybe)
 import Data.Newtype (un)
-import Effect.Aff (Aff, attempt)
+import Data.Traversable (traverse)
+import Effect.Aff (Aff)
 import Effect.Class (liftEffect)
 import Effect.Class.Console as Console
+import Foreign (Foreign)
 import Foreign.Object as Object
-import Verifier.Page (page)
-import Verifier.Qr as Qr
-import Yoga.Fastify.Fastify (Fastify, FastifyReply, Host(..), Port(..), RouteURL(..), StatusCode(..))
+import Verifier.View (homePage, notFoundPage, verificationPage)
+import Web.Page (redirect, sendPage)
+import Web.Qr as Qr
+import Yoga.Fastify.Fastify
+  (Fastify, FastifyReply, FastifyRequest, Host(..), Port(..), RouteURL(..), StatusCode(..))
 import Yoga.Fastify.Fastify as F
 import Yoga.JSON (write)
 
@@ -33,7 +43,7 @@ type Config =
   , publicUrl :: String
   , ledgers :: Array IndyNetwork
   , registries :: Array AnonCredsRegistry
-  , request :: ProofRequest
+  , request :: ValidProofRequest
   , protocol :: ProofProtocol
   , storeKey :: String
   , inMemory :: Boolean
@@ -43,7 +53,7 @@ type Running = { agent :: VerifierAgent, app :: Fastify, httpUrl :: String }
 
 start :: Config -> Aff Running
 start cfg = do
-  agent <- liftEffect $ makeAgent
+  agent <- liftEffect $ makeVerifierAgent
     { storeId: "purescript-credo-verifier"
     , storeKey: cfg.storeKey
     , endpoints: [ cfg.publicUrl ]
@@ -53,45 +63,64 @@ start cfg = do
     , inMemory: cfg.inMemory
     }
   initialize agent
-  _ <- liftEffect $ Proofs.onStateChanged
-    (\{ proofExchange: p } -> Console.log $ "proof " <> un ProofExchangeId p.id <> ": " <> proofStateToString p.state)
-    agent
+  _ <- liftEffect $ agent # Proofs.onStateChanged \{ proofExchange: p } ->
+    Console.log $ "proof " <> un ProofExchangeId p.id <> ": " <> proofStateToString p.state
   app <- liftEffect $ F.fastify {}
   liftEffect do
-    F.get (RouteURL "/") (\_ reply -> sendHtml page reply) app
-    F.post (RouteURL "/verifications") (\_ reply -> createVerification cfg agent reply) app
-    F.get (RouteURL "/verifications/:id")
-      (\req reply -> liftEffect (F.params req) >>= \ps -> getVerification agent (Object.lookup "id" ps) reply)
-      app
+    app # F.get (RouteURL "/") \_ reply ->
+      sendPage 200 (homePage (proofRequestName cfg.request)) reply
+    app # F.post (RouteURL "/verifications") \_ reply -> createVerification cfg agent >>= \p ->
+      redirect ("/verifications/" <> un ProofExchangeId p.id) reply
+    app # F.get (RouteURL "/verifications/:id") \req reply -> param "id" req >>= \id ->
+      showVerification cfg agent id reply
+    app # F.post (RouteURL "/api/verifications") \_ reply -> createVerification cfg agent >>= \p ->
+      F.sendJson (write { id: p.id, invitationUrl: p.invitationUrl }) reply
+    app # F.get (RouteURL "/api/verifications/:id") \req reply -> param "id" req >>= \id ->
+      getVerificationJson agent id reply
   httpUrl <- F.listen { port: Port cfg.httpPort, host: Host "0.0.0.0" } app
-  Console.log $ "verifier UI on " <> httpUrl <> ", DIDComm on :" <> show cfg.didcommPort <> " (public " <> cfg.publicUrl
+  Console.log
+    $ "verifier UI on "
+    <> httpUrl
+    <> ", DIDComm on :"
+    <> show cfg.didcommPort
+    <> " (public "
+    <> cfg.publicUrl
     <> ")"
   pure { agent, app, httpUrl }
 
 stop :: Running -> Aff Unit
 stop r = F.close r.app *> shutdown r.agent
 
-sendHtml :: String -> FastifyReply -> Aff Unit
-sendHtml html reply = do
-  _ <- liftEffect $ F.header "content-type" "text/html; charset=utf-8" reply
-  F.send (write html) reply
+param :: String -> FastifyRequest -> Aff (Maybe String)
+param key req = Object.lookup key <$> liftEffect (F.params req)
 
-createVerification :: Config -> VerifierAgent -> FastifyReply -> Aff Unit
-createVerification cfg agent reply = do
-  { proofExchange, invitationUrl: Url url } <- Proofs.createConnectionlessRequest cfg.protocol cfg.publicUrl cfg.request
-    agent
-  qr <- Qr.toDataUrl url
-  F.sendJson (write { id: proofExchange.id, invitationUrl: url, qr }) reply
+findExchange :: VerifierAgent -> Maybe String -> Aff (Maybe Proofs.ProofExchange)
+findExchange agent = maybe (pure Nothing) \id -> Proofs.findById (ProofExchangeId id) agent
 
-getVerification :: VerifierAgent -> Maybe String -> FastifyReply -> Aff Unit
-getVerification agent mid reply = case mid of
-  Nothing -> notFound
-  Just id -> attempt (Proofs.getById (ProofExchangeId id) agent) >>= case _ of
-    Left _ -> notFound
-    Right p -> do
-      presentation <- Proofs.getPresentation p.id agent
-      F.sendJson (write { state: p.state, isVerified: p.isVerified, errorMessage: p.errorMessage, presentation }) reply
-  where
-  notFound = do
+createVerification :: Config -> VerifierAgent -> Aff Proofs.ProofExchange
+createVerification cfg agent = _.proofExchange
+  <$> Proofs.createConnectionlessRequest cfg.protocol cfg.publicUrl cfg.request agent
+
+showVerification :: Config -> VerifierAgent -> Maybe String -> FastifyReply -> Aff Unit
+showVerification _ agent mid reply = findExchange agent mid >>= case _ of
+  Nothing -> sendPage 404 notFoundPage reply
+  Just p -> do
+    outcome <- Proofs.outcomeFor p agent
+    invitation <- p.invitationUrl # traverse \u -> Qr.toDataUrl u <#> { qr: _, url: u }
+    sendPage 200 (verificationPage invitation outcome) reply
+
+getVerificationJson :: VerifierAgent -> Maybe String -> FastifyReply -> Aff Unit
+getVerificationJson agent mid reply = findExchange agent mid >>= case _ of
+  Nothing -> do
     _ <- liftEffect $ F.status (StatusCode 404) reply
     F.sendJson (write { error: "not found" }) reply
+  Just p -> Proofs.outcomeFor p agent >>= \o -> F.sendJson (outcomeJson o) reply
+
+-- | Only `verified` carries revealed data.
+outcomeJson :: Outcome -> Foreign
+outcomeJson = case _ of
+  Pending s -> write { outcome: "pending", state: proofStateToString s }
+  Verified presentation -> write { outcome: "verified", presentation }
+  Rejected reason -> write { outcome: "rejected", reason }
+  Declined -> write { outcome: "declined" }
+  Abandoned reason -> write { outcome: "abandoned", reason }

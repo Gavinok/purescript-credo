@@ -1,32 +1,40 @@
 [tools]
 node = "22"
-purescript = "0.15.15"
-"npm:spago" = "1.0.6"
-"npm:purs-tidy" = "0.11.1"
+# iris compiles, tests, runs, formats and manages spago.lock (reading spago.yaml). Don't run standalone spago here:
+# spago 1.0.6 cannot read iris's lockfile (`build_plan`) and rewrites it, and the two keep overwriting each other.
+"github:purefunctor/purescript-iris" = "0.1.18"
 
 [tasks.ffi]
-description = "Compile TypeScript FFI to the .js files spago expects"
+description = "Compile TypeScript FFI to the .js files next to each .purs module"
 run = "npx tsc -p tsconfig.json"
 
 [tasks.build]
 depends = ["ffi"]
-run = "spago build"
+run = "iris build"
 
 [tasks.test]
+description = "Test every workspace package (library, issuer and verifier e2e)"
 depends = ["ffi"]
-run = "spago test"
+run = "iris test"
+
+[tasks.compile-fail]
+description = "Check that misuse of the bindings is rejected by the type checker"
+depends = ["ffi"]
+run = "scripts/compile-fail.sh"
 
 [tasks.format]
-run = "purs-tidy format-in-place 'src/**/*.purs' 'test/**/*.purs' 'testkit/**/*.purs' 'examples/**/*.purs'"
+run = "iris format"
 
 [tasks.format-check]
-run = "purs-tidy check 'src/**/*.purs' 'test/**/*.purs' 'testkit/**/*.purs' 'examples/**/*.purs'"
+run = "iris format --check"
+
+[tasks.issuer]
+description = "Run the PoC issuer (see examples/issuer/README.md)"
+depends = ["ffi"]
+run = "iris run -p issuer"
 
 [tasks.verifier]
 description = "Run the PoC verifier (see examples/verifier/README.md)"
 depends = ["ffi"]
-run = "spago run -p verifier"
+run = "iris run -p verifier"
 
-[tasks.test-all]
-depends = ["ffi"]
-run = ["spago test", "spago test -p verifier"]
