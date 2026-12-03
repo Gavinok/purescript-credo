@@ -1,0 +1,32 @@
+[tools]
+node = "22"
+purescript = "0.15.15"
+"npm:spago" = "1.0.6"
+"npm:purs-tidy" = "0.11.1"
+
+[tasks.ffi]
+description = "Compile TypeScript FFI to the .js files spago expects"
+run = "npx tsc -p tsconfig.json"
+
+[tasks.build]
+depends = ["ffi"]
+run = "spago build"
+
+[tasks.test]
+depends = ["ffi"]
+run = "spago test"
+
+[tasks.format]
+run = "purs-tidy format-in-place 'src/**/*.purs' 'test/**/*.purs' 'testkit/**/*.purs' 'examples/**/*.purs'"
+
+[tasks.format-check]
+run = "purs-tidy check 'src/**/*.purs' 'test/**/*.purs' 'testkit/**/*.purs' 'examples/**/*.purs'"
+
+[tasks.verifier]
+description = "Run the PoC verifier (see examples/verifier/README.md)"
+depends = ["ffi"]
+run = "spago run -p verifier"
+
+[tasks.test-all]
+depends = ["ffi"]
+run = ["spago test", "spago test -p verifier"]

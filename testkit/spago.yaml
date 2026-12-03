@@ -1,0 +1,10 @@
+package:
+  name: credo-testkit
+  dependencies:
+    - aff
+    - credo
+    - effect
+    - foreign-object
+    - js-promise
+    - js-promise-aff
+    - prelude

@@ -1,0 +1,64 @@
+#+TITLE: purescript-credo
+#+TODO: TODO WIP BLOCKED | DONE
+Goal: PureScript bindings (=Credo.*=) for credo-ts 0.7.5 + PoC DIDComm AnonCreds verifier usable with BC Wallet.
+Status: library, testkit, PoC verifier app all built; =mise run test-all= green (8 lib + 1 e2e).
+PoC verified with real BC Wallet (default V1Indy). Remaining: other protocols/paths, hardening.
+
+* Findings
+- Published 0.7.5 still ships Present Proof V1 + =hlindy= (=LegacyIndyDidCommProofFormatService=) in
+  =@credo-ts/anoncreds=. Earlier research (repo HEAD) said removed — wrong for npm release.
+- Legacy Indy issuance: register with =did:indy:<ns>:<DID>= ids, offer with unqualified =DID:3:CL:seq:tag=;
+  registry must return =didIndyNamespace= metadata. Encoded in =testkit/src/Credo/Testkit.ts=.
+- In-memory Askar store needs a KDF (=kdf:argon2i:int=), not =raw=.
+- Workspace =spago build= compiles every package's tests → test main modules must be unique (=Test.Verifier.Main=).
+- =pkill -f <pattern>= inside a tool shell kills the shell itself; don't.
+- Genesis: BCovrin =https://test.bcovrin.vonx.io/genesis=; CANdy =ICCS-ISAC/dtrust-reconu/main/CANdy/<env>/pool_transactions_genesis=.
+
+* DONE Tooling
+- [X] =mise.toml=: node 22, purescript 0.15.15, npm:spago 1.0.6 (github backend has no linux asset), npm:purs-tidy
+- [X] mise tasks: =ffi=, =build=, =test=, =test-all=, =format=, =format-check=, =verifier=
+- [X] FFI in strict TypeScript (=noUncheckedIndexedAccess=), compiled in place; generated .js git-ignored
+- [X] CI (=jdx/mise-action=): ffi → format-check → build → test → verifier e2e. Untested on GitHub.
+- [ ] check PureScript =foreign import= signatures against TS export types (today: TS↔Credo checked,
+      PS↔TS only by convention + tests). Idea: emit =.d.ts= per module and compare, or codegen PS from TS types.
+- [ ] Renovate for =@credo-ts/*= + CI matrix on latest 0.7.x
+
+* WIP Phase 0 / acceptance: BC Wallet run (needs human + phone + ngrok)
+Checklist: =examples/verifier/README.md=.
+- [X] V1Indy request → BC Wallet → verified (2026-12-02, user confirmed PoC works)
+- [ ] V2Indy / V2AnonCreds accepted by BC Wallet?
+- [ ] decline path; predicate template
+- [ ] =non_revoked= with revocable BC credential (not exposed in templates yet)
+
+* DONE Library (=credo=, =src/=)
+- [X] =Credo.Agent=: makeAgent (Union opts), initialize, shutdown, phantom module row, AutoAcceptProof
+- [X] =Credo.Types= newtypes; =Credo.Internal= decodeOrThrow, awaitEvent
+- [X] =Credo.IndyVdr=: KnownLedger (BCovrin Test, CANdy dev/test/prod), fetchLedger (genesis download)
+- [X] =Credo.DidComm.State=, =Credo.DidComm.Connections=
+- [X] =Credo.AnonCreds.ProofRequest=: attr/attrGroup/predicate, Restriction semigroup, restrictionFromObject
+- [X] =Credo.DidComm.Proofs=: requestProof, createConnectionlessRequest, getById, deleteById,
+      getPresentation, onStateChanged, waitForState, waitForFinal; V1Indy | V2Indy | V2AnonCreds
+- [ ] optional =logLevel= on makeAgent
+- [ ] decline reason / problem-report text on ProofExchange (errorMessage only)
+- [ ] =nonRevoked= end-to-end (revocable creds)
+
+* DONE Testkit (=credo-testkit=, =testkit/=)
+- [X] in-memory AnonCreds registry (did:indy + legacy ids), plain-Credo issuer/holder, respondToRequests
+
+* DONE PoC verifier app (=examples/verifier=)
+- [X] yoga-fastify: =GET /=, =POST /verifications= (QR data URL), =GET /verifications/:id=
+- [X] env config, ledgers fetched at startup, JSON proof-request templates (=proof-requests/=)
+- [X] smoke-run against live BCovrin/CANdy genesis: starts, creates requests + QR
+- [ ] request list / history view, expiry of old requests
+- [ ] Om layer (=credo-om=) — not needed for PoC; revisit after BC Wallet run
+
+* WIP Testing
+- [ ] 1 type tests + compile-fail (e.g. proofs on agent without anoncreds)
+- [X] 2 FFI unit: every Credo enum value decodes; golden proof-request JSON
+- [X] 3 PS verifier ↔ plain-Credo holder: connectionless V1Indy/V2Indy/V2AnonCreds, connection, decline
+- [ ] 3b negatives: predicate unsatisfied, restriction mismatch, revoked
+- [ ] 4 ledger-backed (von-network docker)
+- [X] 5 drift: strict TS FFI vs @credo-ts typings (=mise run ffi=, first CI step)
+- [ ] 6 ACA-Py interop
+- [X] 7 PoC app e2e over HTTP (=examples/verifier/test=)
+- [ ] 8 BC Wallet manual checklist (see BLOCKED above)

@@ -1,0 +1,31 @@
+package:
+  name: credo
+  publish:
+    version: 0.1.0
+    license: MIT
+    location:
+      githubOwner: gavinok
+      githubRepo: purescript-credo
+  dependencies:
+    - aff
+    - effect
+    - foreign
+    - foreign-object
+    - js-date
+    - js-promise-aff
+    - maybe
+    - nullable
+    - prelude
+    - yoga-json
+  test:
+    main: Test.Main
+    dependencies:
+      - credo-testkit
+      - spec
+      - spec-node
+      - foldable-traversable
+      - datetime
+      - tuples
+workspace:
+  packageSet:
+    registry: 81.6.0

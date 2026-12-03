@@ -1,0 +1,33 @@
+package:
+  name: verifier
+  dependencies:
+    - aff
+    - credo
+    - effect
+    - foreign-object
+    - maybe
+    - node-fs
+    - node-buffer
+    - node-process
+    - strings
+    - integers
+    - either
+    - tuples
+    - foldable-traversable
+    - newtype
+    - js-promise-aff
+    - console
+    - prelude
+    - yoga-fastify
+    - yoga-json
+  run:
+    main: Verifier.Main
+  test:
+    main: Test.Verifier.Main
+    dependencies:
+      - credo-testkit
+      - datetime
+      - exceptions
+      - foreign
+      - spec
+      - spec-node

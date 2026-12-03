@@ -1,0 +1,16 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2 # node, purescript, spago, purs-tidy pinned in mise.toml
+      - run: npm ci
+      # Type-check the TypeScript FFI against the pinned @credo-ts/* typings and emit the .js spago needs.
+      # Upstream API/type changes fail here, before any PureScript is compiled.
+      - run: mise run ffi
+      - run: mise run format-check
+      - run: spago build
+      - run: spago test
+      - run: spago test -p verifier

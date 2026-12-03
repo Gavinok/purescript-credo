@@ -1,0 +1,9 @@
+{
+  "name": "BC Person: name + 19 or older",
+  "attributes": [
+    { "names": ["given_names", "family_name"], "restrictions": [{ "schema_name": "Person" }] }
+  ],
+  "predicates": [
+    { "name": "birthdate_dateint", "p_type": "<=", "p_value": 20071202, "restrictions": [{ "schema_name": "Person" }] }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  // FFI is written in TypeScript and compiled in place to the .js files spago expects.
+  // The generated .js is git-ignored; `mise run ffi` (or `npm run ffi`) regenerates it.
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "target": "es2022",
+    "skipLibCheck": true,
+    "experimentalDecorators": true,
+    "declaration": false,
+    "sourceMap": false
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts", "testkit/src/**/*.ts", "examples/*/src/**/*.ts", "examples/*/test/**/*.ts"]
+}

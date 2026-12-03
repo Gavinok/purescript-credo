@@ -1,0 +1,36 @@
+{
+  "name": "purescript-credo",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "ffi": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && spago build",
+    "test": "tsc -p tsconfig.json && spago test"
+  },
+  "dependencies": {
+    "@credo-ts/anoncreds": "0.7.5",
+    "@credo-ts/askar": "0.7.5",
+    "@credo-ts/core": "0.7.5",
+    "@credo-ts/didcomm": "0.7.5",
+    "@credo-ts/indy-vdr": "0.7.5",
+    "@credo-ts/node": "0.7.5",
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/formbody": "^8.0.2",
+    "@fastify/multipart": "^10.1.9",
+    "@hyperledger/anoncreds-nodejs": "^0.4.0",
+    "@hyperledger/indy-vdr-nodejs": "^0.3.0",
+    "@openwallet-foundation/askar-nodejs": "^0.6.0",
+    "fastify": "^5.12.8",
+    "qrcode": "^1.5.4",
+    "reflect-metadata": "0.2.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/qrcode": "^1.5.6",
+    "typescript": "^5.9.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

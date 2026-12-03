@@ -1,0 +1,11 @@
+node_modules/
+output/
+.spago/
+*.log
+.agent-shell/
+.spec-results
+src/**/*.js
+test/**/*.js
+examples/*/src/**/*.js
+testkit/src/**/*.js
+examples/*/test/**/*.js
